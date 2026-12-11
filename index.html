@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Gabung Koin 2048 — @mrteonggg_</title>
+<!--
+  Adaptasi dari game open-source "2048" oleh Gabriele Cirulli
+  https://github.com/gabrielecirulli/2048 — Lisensi MIT (lihat LICENSE)
+  Diubah: tema gelap profil @mrteonggg_, ubin koin crypto/emas,
+  kontrol sentuh, undo, suara, bahasa Indonesia. Kode ditulis ulang.
+-->
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0a0a0b;color:#f5f5f4;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100dvh;display:flex;justify-content:center}
+.wrap{width:min(440px,100%);padding:20px 16px 28px}
+h1{font-size:26px;margin:4px 0 2px;letter-spacing:.2px}h1 span{color:#e11d48}
+.sub{color:#a3a3a3;font-size:14px;margin:0 0 14px}
+.row{display:flex;gap:8px;align-items:stretch;margin-bottom:12px}
+.score{flex:1;background:#171717;border:1px solid #262626;border-radius:12px;padding:8px 12px;text-align:center}
+.score small{display:block;color:#a3a3a3;font-size:11px;text-transform:uppercase;letter-spacing:1px}
+.score b{font-size:20px}
+button{background:#171717;color:#f5f5f4;border:1px solid #333;border-radius:12px;padding:8px 14px;font-size:14px;cursor:pointer}
+button:active{transform:scale(.97)}
+#board{position:relative;background:#141414;border:1px solid #262626;border-radius:16px;padding:10px;display:grid;grid-template-columns:repeat(4,1fr);gap:10px;touch-action:none;user-select:none}
+.cell{aspect-ratio:1;border-radius:12px;background:#1f1f1f;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+.tile{width:100%;height:100%;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;animation:pop .16s ease}
+.tile .sym{font-size:clamp(18px,6vw,26px);font-weight:800;line-height:1}
+.tile .val{font-size:11px;opacity:.85;margin-top:3px}
+@keyframes pop{from{transform:scale(.6)}to{transform:scale(1)}}
+.merged{animation:merge .22s ease}@keyframes merge{40%{transform:scale(1.14)}}
+.v2{background:#262626;color:#d6d3d1}.v4{background:#333;color:#e7e5e4}
+.v8{background:#7f1d2d;color:#fff}.v16{background:#9f1239;color:#fff}
+.v32{background:#be123c;color:#fff}.v64{background:#e11d48;color:#fff}
+.v128{background:#92400e;color:#fef3c7}.v256{background:#b45309;color:#fff7ed}
+.v512{background:#d97706;color:#fff}.v1024{background:#f59e0b;color:#1c1917}
+.v2048{background:linear-gradient(135deg,#fbbf24,#f59e0b);color:#1c1917;box-shadow:0 0 24px #f59e0b66}
+.vbig{background:linear-gradient(135deg,#fde68a,#f59e0b);color:#1c1917}
+#overlay{position:absolute;inset:0;background:#0a0a0bcc;border-radius:16px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;z-index:2}
+#overlay.show{display:flex}
+#overlay h2{margin:0;font-size:24px}
+.help{color:#a3a3a3;font-size:13px;line-height:1.55;margin-top:14px}
+.credit{color:#737373;font-size:11px;margin-top:16px;line-height:1.5}
+.credit a{color:#a3a3a3}
+</style></head><body><main class="wrap">
+<h1>Gabung Koin <span>2048</span></h1>
+<p class="sub">Geser, gabungkan koin yang sama, kejar ₿ emas 2048. Jangan sampai papan penuh!</p>
+<div class="row">
+ <div class="score"><small>Skor</small><b id="score">0</b></div>
+ <div class="score"><small>Terbaik</small><b id="best">0</b></div>
+ <button id="undo">↩ Undo</button>
+ <button id="sound">🔊</button>
+ <button id="new">Baru</button>
+</div>
+<div id="board"><div id="overlay"><h2 id="ovTitle"></h2><p id="ovText" style="color:#d6d3d1;margin:0"></p>
+<button id="ovBtn">Main Lagi</button></div></div>
+<p class="help">Cara main: <b>geser</b> di papan (atau tombol panah / WASD). Dua koin sama yang bertabrakan jadi satu koin lebih besar. Urutannya: Ð → Ł → ◎ → Ξ → ₿ … sampai emas 2048.</p>
+<p class="credit">Adaptasi dari game open-source <a href="https://github.com/gabrielecirulli/2048">2048</a> oleh Gabriele Cirulli (Lisensi MIT), diubah tema &amp; tampilannya untuk profil @mrteonggg_.</p>
+</main>
+<script>
+"use strict";
+const SYM={2:"Ð",4:"Ł",8:"◎",16:"Ξ",32:"Ξ",64:"₿",128:"₿",256:"₿",512:"Au",1024:"Au",2048:"₿"};
+let grid,score,best=+localStorage.getItem("gabungkoin-best")||0,history=[],won=false,keep=false,soundOn=true,mergedCells=new Set();
+const board=document.getElementById("board"),overlay=document.getElementById("overlay");
+let AC;function beep(f,d=.07){if(!soundOn)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;o.type="sine";g.gain.setValueAtTime(.08,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+function emptyCells(){const e=[];grid.forEach((r,y)=>r.forEach((v,x)=>{if(!v)e.push([y,x])}));return e}
+function spawn(){const e=emptyCells();if(!e.length)return;const[y,x]=e[Math.random()*e.length|0];grid[y][x]=Math.random()<.9?2:4}
+function render(){
+ board.querySelectorAll(".cell").forEach(c=>c.remove());
+ grid.forEach((r,y)=>r.forEach((v,x)=>{
+  const c=document.createElement("div");c.className="cell";
+  if(v){const t=document.createElement("div");
+   t.className="tile "+(v<=2048?"v"+v:"vbig")+(mergedCells.has(y+","+x)?" merged":"");
+   t.innerHTML='<div class="sym">'+(SYM[v]||"₿")+'</div><div class="val">'+v+'</div>';c.appendChild(t)}
+  board.appendChild(c)}));
+ document.getElementById("score").textContent=score;
+ document.getElementById("best").textContent=best;
+}
+function slide(row,y,dir){
+ const vals=row.filter(Boolean);let gained=0;mergedCells=new Set();
+ for(let i=0;i<vals.length-1;i++)if(vals[i]===vals[i+1]){vals[i]*=2;gained+=vals[i];vals.splice(i+1,1);
+   const idx=dir>0?3-i:i;mergedCells.add(y+","+idx)}
+ while(vals.length<4)vals.push(0);
+ return{row:vals,gained};
+}
+function move(dx,dy){
+ const before=JSON.stringify(grid);let gained=0;const mergedAll=new Set();
+ let g=grid.map(r=>r.slice());
+ if(dy!==0)g=g[0].map((_,i)=>g.map(r=>r[i])); // transpose
+ g=g.map((row,y)=>{
+   let r=dx>0||dy>0?row.slice().reverse():row.slice();
+   const s=slide(r,y,dx>0||dy>0?1:-1);gained+=s.gained;
+   s.row.forEach((v,x)=>{if(mergedCells.has(y+","+x))mergedAll.add(dy!==0?x+","+y:y+","+x)});
+   return dx>0||dy>0?s.row.reverse():s.row});
+ if(dy!==0)g=g[0].map((_,i)=>g.map(r=>r[i]));
+ if(JSON.stringify(g)===before)return;
+ history.push({grid:JSON.parse(before),score});if(history.length>30)history.shift();
+ grid=g;score+=gained;mergedCells=mergedAll;
+ if(score>best){best=score;localStorage.setItem("gabungkoin-best",best)}
+ spawn();render();
+ if(gained)beep(440+Math.min(gained,1024)/2);else beep(220,.05);
+ if(!won&&grid.flat().includes(2048)){won=true;if(!keep)showOv("₿ Emas 2048 tercapai!","Keren! Mau lanjut kejar lebih besar?","Lanjut Main",()=>{keep=true;overlay.classList.remove("show")})}
+ else if(!emptyCells().length&&!canMove()){beep(140,.3);showOv("Papan Penuh!","Skor akhirmu "+score+". Coba lagi, bre.","Main Lagi",start)}
+}
+function canMove(){for(let y=0;y<4;y++)for(let x=0;x<4;x++){const v=grid[y][x];
+ if(x<3&&grid[y][x+1]===v)return true;if(y<3&&grid[y+1][x]===v)return true}return false}
+function showOv(t,txt,btn,fn){document.getElementById("ovTitle").textContent=t;
+ document.getElementById("ovText").textContent=txt;const b=document.getElementById("ovBtn");
+ b.textContent=btn;b.onclick=fn;overlay.classList.add("show")}
+function start(){grid=Array.from({length:4},()=>[0,0,0,0]);score=0;history=[];won=false;keep=false;mergedCells=new Set();
+ overlay.classList.remove("show");spawn();spawn();render()}
+document.getElementById("new").onclick=start;
+document.getElementById("undo").onclick=()=>{const h=history.pop();if(!h)return;grid=h.grid;score=h.score;overlay.classList.remove("show");render();beep(330)};
+document.getElementById("sound").onclick=e=>{soundOn=!soundOn;e.target.textContent=soundOn?"🔊":"🔇"};
+addEventListener("keydown",e=>{const k=e.key.toLowerCase();
+ const m={arrowleft:[-1,0],a:[-1,0],arrowright:[1,0],d:[1,0],arrowup:[0,-1],w:[0,-1],arrowdown:[0,1],s:[0,1]}[k];
+ if(m){e.preventDefault();move(m[0],m[1])}});
+let tx,ty;
+board.addEventListener("touchstart",e=>{tx=e.touches[0].clientX;ty=e.touches[0].clientY},{passive:true});
+board.addEventListener("touchmove",e=>e.preventDefault(),{passive:false});
+board.addEventListener("touchend",e=>{const dx=e.changedTouches[0].clientX-tx,dy=e.changedTouches[0].clientY-ty;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<24)return;
+ Math.abs(dx)>Math.abs(dy)?move(Math.sign(dx),0):move(0,Math.sign(dy))});
+document.addEventListener("visibilitychange",()=>{/* turn-based: tidak ada yang perlu dijeda */});
+start();
+</script></body></html>
